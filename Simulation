@@ -1,0 +1,739 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { 
+  Calculator, 
+  Users, 
+  Building2, 
+  Wallet, 
+  TrendingUp, 
+  TrendingDown, 
+  PieChart, 
+  Plus, 
+  Trash2, 
+  Save,
+  Dog,
+  Package
+} from 'lucide-react';
+import { 
+  BarChart, 
+  Bar, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  Legend, 
+  ResponsiveContainer, 
+  PieChart as RePieChart, 
+  Pie, 
+  Cell 
+} from 'recharts';
+
+/**
+ * Pawsitive Transitions - Business Simulation & Calculator
+ * A comprehensive tool for pet cremation business financial modeling.
+ */
+
+// --- Types ---
+
+type Employee = {
+  id: string;
+  name: string;
+  role: string;
+  type: 'hourly' | 'salary';
+  rate: number; // Hourly rate or Annual salary
+  hoursPerWeek: number; // Only for hourly
+};
+
+type RevenueStream = {
+  id: string;
+  name: string;
+  category: 'cremation' | 'memorial';
+  price: number;
+  costPerUnit: number; // Materials/COGS
+  monthlyVolume: number;
+};
+
+type Overhead = {
+  rent: number;
+  utilities: number;
+  insurance: number;
+  software: number;
+  marketing: number;
+  maintenance: number;
+  other: number;
+};
+
+type Constants = {
+  payrollTaxRate: number; // Employer portion (approx 7.65% + unemployment etc)
+  incomeTaxRate: number; // Estimated business income tax
+};
+
+// --- Initial Data ---
+
+const INITIAL_EMPLOYEES: Employee[] = [
+  { id: '1', name: 'Operations Manager', role: 'Manager', type: 'salary', rate: 55000, hoursPerWeek: 40 },
+  { id: '2', name: 'Crematory Operator', role: 'Technician', type: 'hourly', rate: 22, hoursPerWeek: 40 },
+  { id: '3', name: 'Driver / Intake', role: 'Logistics', type: 'hourly', rate: 18, hoursPerWeek: 30 },
+];
+
+const INITIAL_STREAMS: RevenueStream[] = [
+  { id: '1', name: 'Private Cremation (Small)', category: 'cremation', price: 175, costPerUnit: 25, monthlyVolume: 20 },
+  { id: '2', name: 'Private Cremation (Large)', category: 'cremation', price: 275, costPerUnit: 45, monthlyVolume: 15 },
+  { id: '3', name: 'Communal Cremation', category: 'cremation', price: 75, costPerUnit: 15, monthlyVolume: 40 },
+  { id: '4', name: 'Premium Urn', category: 'memorial', price: 150, costPerUnit: 60, monthlyVolume: 10 },
+  { id: '5', name: 'Paw Print Keepsake', category: 'memorial', price: 45, costPerUnit: 8, monthlyVolume: 25 },
+];
+
+const INITIAL_OVERHEAD: Overhead = {
+  rent: 2500,
+  utilities: 450,
+  insurance: 300,
+  software: 150,
+  marketing: 500,
+  maintenance: 200,
+  other: 100,
+};
+
+// --- Colors ---
+const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6'];
+
+const App = () => {
+  // --- State ---
+  const [employees, setEmployees] = useState<Employee[]>(INITIAL_EMPLOYEES);
+  const [streams, setStreams] = useState<RevenueStream[]>(INITIAL_STREAMS);
+  const [overhead, setOverhead] = useState<Overhead>(INITIAL_OVERHEAD);
+  const [constants, setConstants] = useState<Constants>({ payrollTaxRate: 10, incomeTaxRate: 25 });
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'revenue' | 'staff' | 'overhead'>('dashboard');
+
+  // --- Calculations ---
+
+  const financials = useMemo(() => {
+    // 1. Revenue
+    let totalRevenue = 0;
+    let totalCOGS = 0; // Cost of Goods Sold (Materials)
+    
+    streams.forEach(stream => {
+      totalRevenue += stream.price * stream.monthlyVolume;
+      totalCOGS += stream.costPerUnit * stream.monthlyVolume;
+    });
+
+    const cremationRevenue = streams
+      .filter(s => s.category === 'cremation')
+      .reduce((acc, curr) => acc + (curr.price * curr.monthlyVolume), 0);
+    
+    const memorialRevenue = streams
+      .filter(s => s.category === 'memorial')
+      .reduce((acc, curr) => acc + (curr.price * curr.monthlyVolume), 0);
+
+    // 2. Payroll
+    let basePayroll = 0;
+    employees.forEach(emp => {
+      if (emp.type === 'salary') {
+        basePayroll += emp.rate / 12; // Monthly portion
+      } else {
+        // approx 4.33 weeks in a month
+        basePayroll += emp.rate * emp.hoursPerWeek * 4.33;
+      }
+    });
+    const payrollTaxes = basePayroll * (constants.payrollTaxRate / 100);
+    const totalLabor = basePayroll + payrollTaxes;
+
+    // 3. Overhead
+    const totalFixedOverhead = Object.values(overhead).reduce((acc, val) => acc + val, 0);
+
+    // 4. Totals
+    const totalExpenses = totalCOGS + totalLabor + totalFixedOverhead;
+    const grossProfit = totalRevenue - totalCOGS; // Revenue minus direct materials
+    const operatingProfit = totalRevenue - totalExpenses; // Net profit before income tax
+    const estimatedIncomeTax = operatingProfit > 0 ? operatingProfit * (constants.incomeTaxRate / 100) : 0;
+    const netProfit = operatingProfit - estimatedIncomeTax;
+
+    const profitMargin = totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0;
+
+    return {
+      totalRevenue,
+      cremationRevenue,
+      memorialRevenue,
+      totalCOGS,
+      basePayroll,
+      payrollTaxes,
+      totalLabor,
+      totalFixedOverhead,
+      totalExpenses,
+      grossProfit,
+      operatingProfit,
+      estimatedIncomeTax,
+      netProfit,
+      profitMargin
+    };
+  }, [streams, employees, overhead, constants]);
+
+  // --- Handlers ---
+
+  const addEmployee = () => {
+    const newEmp: Employee = {
+      id: Math.random().toString(36).substr(2, 9),
+      name: 'New Employee',
+      role: 'Staff',
+      type: 'hourly',
+      rate: 15,
+      hoursPerWeek: 20
+    };
+    setEmployees([...employees, newEmp]);
+  };
+
+  const removeEmployee = (id: string) => {
+    setEmployees(employees.filter(e => e.id !== id));
+  };
+
+  const updateEmployee = (id: string, field: keyof Employee, value: any) => {
+    setEmployees(employees.map(e => e.id === id ? { ...e, [field]: value } : e));
+  };
+
+  const addStream = () => {
+    const newStream: RevenueStream = {
+      id: Math.random().toString(36).substr(2, 9),
+      name: 'New Service',
+      category: 'cremation',
+      price: 100,
+      costPerUnit: 10,
+      monthlyVolume: 10
+    };
+    setStreams([...streams, newStream]);
+  };
+
+  const removeStream = (id: string) => {
+    setStreams(streams.filter(s => s.id !== id));
+  };
+
+  const updateStream = (id: string, field: keyof RevenueStream, value: any) => {
+    setStreams(streams.map(s => s.id === id ? { ...s, [field]: value } : s));
+  };
+
+  // --- Chart Data ---
+
+  const expenseData = [
+    { name: 'Materials (COGS)', value: financials.totalCOGS },
+    { name: 'Labor & Payroll', value: financials.totalLabor },
+    { name: 'Fixed Overhead', value: financials.totalFixedOverhead },
+    { name: 'Est. Income Tax', value: financials.estimatedIncomeTax > 0 ? financials.estimatedIncomeTax : 0 },
+  ].filter(d => d.value > 0);
+
+  const revenueData = [
+    { name: 'Cremations', value: financials.cremationRevenue },
+    { name: 'Memorials/Merch', value: financials.memorialRevenue },
+  ];
+
+  // --- Render Helpers ---
+
+  const formatCurrency = (val: number) => {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(val);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-12">
+      {/* Header */}
+      <header className="bg-slate-900 text-white p-6 shadow-lg">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center">
+          <div className="flex items-center gap-3 mb-4 md:mb-0">
+            <div className="bg-emerald-500 p-2 rounded-lg">
+              <Dog className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">Pawsitive Transitions</h1>
+              <p className="text-slate-400 text-sm">Business Simulation & Financial Planner</p>
+            </div>
+          </div>
+          
+          <div className="flex bg-slate-800 rounded-lg p-1 overflow-hidden">
+            <button 
+              onClick={() => setActiveTab('dashboard')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'dashboard' ? 'bg-emerald-500 text-white shadow' : 'text-slate-300 hover:text-white'}`}
+            >
+              Dashboard
+            </button>
+            <button 
+              onClick={() => setActiveTab('revenue')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'revenue' ? 'bg-emerald-500 text-white shadow' : 'text-slate-300 hover:text-white'}`}
+            >
+              Services & Sales
+            </button>
+            <button 
+              onClick={() => setActiveTab('staff')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'staff' ? 'bg-emerald-500 text-white shadow' : 'text-slate-300 hover:text-white'}`}
+            >
+              Staffing
+            </button>
+            <button 
+              onClick={() => setActiveTab('overhead')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'overhead' ? 'bg-emerald-500 text-white shadow' : 'text-slate-300 hover:text-white'}`}
+            >
+              Overhead
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto p-6">
+        
+        {/* KPI CARDS (Always Visible Summary) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <div className="flex justify-between items-start mb-2">
+              <h3 className="text-slate-500 text-sm font-medium uppercase">Monthly Revenue</h3>
+              <TrendingUp className="w-5 h-5 text-emerald-500" />
+            </div>
+            <div className="text-3xl font-bold text-slate-900">{formatCurrency(financials.totalRevenue)}</div>
+            <p className="text-xs text-slate-400 mt-1">Based on active volumes</p>
+          </div>
+
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <div className="flex justify-between items-start mb-2">
+              <h3 className="text-slate-500 text-sm font-medium uppercase">Total Monthly Cost</h3>
+              <Wallet className="w-5 h-5 text-blue-500" />
+            </div>
+            <div className="text-3xl font-bold text-slate-900">{formatCurrency(financials.totalExpenses)}</div>
+            <p className="text-xs text-slate-400 mt-1">Includes labor, materials, fixed</p>
+          </div>
+
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <div className="flex justify-between items-start mb-2">
+              <h3 className="text-slate-500 text-sm font-medium uppercase">Est. Net Profit</h3>
+              <PieChart className="w-5 h-5 text-indigo-500" />
+            </div>
+            <div className={`text-3xl font-bold ${financials.netProfit >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+              {formatCurrency(financials.netProfit)}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">After estimated taxes</p>
+          </div>
+
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <div className="flex justify-between items-start mb-2">
+              <h3 className="text-slate-500 text-sm font-medium uppercase">Profit Margin</h3>
+              <Calculator className="w-5 h-5 text-orange-500" />
+            </div>
+            <div className="text-3xl font-bold text-slate-900">{financials.profitMargin.toFixed(1)}%</div>
+            <p className="text-xs text-slate-400 mt-1">Net Income / Revenue</p>
+          </div>
+        </div>
+
+        {/* --- DASHBOARD TAB --- */}
+        {activeTab === 'dashboard' && (
+          <div className="animate-in fade-in zoom-in duration-300">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              
+              {/* Financial Breakdown Table */}
+              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 lg:col-span-1">
+                <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                  <Calculator className="w-5 h-5 text-slate-500" />
+                  Monthly P&L Statement
+                </h2>
+                
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+                    <span className="font-medium text-slate-600">Total Revenue</span>
+                    <span className="font-bold text-emerald-600">{formatCurrency(financials.totalRevenue)}</span>
+                  </div>
+                  
+                  <div className="flex justify-between items-center pl-2">
+                    <span className="text-slate-500">COGS (Materials)</span>
+                    <span className="text-slate-700">-{formatCurrency(financials.totalCOGS)}</span>
+                  </div>
+                  
+                  <div className="flex justify-between items-center pt-2 border-t border-slate-100 font-medium">
+                    <span className="text-slate-700">Gross Profit</span>
+                    <span className="text-slate-900">{formatCurrency(financials.grossProfit)}</span>
+                  </div>
+
+                  <div className="py-2 space-y-2">
+                    <div className="flex justify-between items-center pl-2">
+                      <span className="text-slate-500">Labor (Wages + Tax)</span>
+                      <span className="text-slate-700">-{formatCurrency(financials.totalLabor)}</span>
+                    </div>
+                    <div className="flex justify-between items-center pl-2">
+                      <span className="text-slate-500">Fixed Overhead</span>
+                      <span className="text-slate-700">-{formatCurrency(financials.totalFixedOverhead)}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center pt-2 border-t border-slate-100 font-medium">
+                    <span className="text-slate-700">Operating Income</span>
+                    <span className={financials.operatingProfit >= 0 ? "text-slate-900" : "text-red-600"}>
+                      {formatCurrency(financials.operatingProfit)}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center pl-2 text-xs">
+                    <span className="text-slate-400">Est. Taxes ({constants.incomeTaxRate}%)</span>
+                    <span className="text-slate-400">-{formatCurrency(financials.estimatedIncomeTax)}</span>
+                  </div>
+
+                  <div className="flex justify-between items-center pt-3 border-t-2 border-slate-200 text-lg font-bold">
+                    <span className="text-slate-800">Net Profit</span>
+                    <span className={financials.netProfit >= 0 ? "text-emerald-600" : "text-red-600"}>
+                      {formatCurrency(financials.netProfit)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Charts */}
+              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 lg:col-span-2 flex flex-col gap-8">
+                
+                <div className="h-64">
+                  <h3 className="text-sm font-semibold text-slate-500 mb-4 uppercase tracking-wider">Where is the money going?</h3>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <RePieChart>
+                      <Pie
+                        data={expenseData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={60}
+                        outerRadius={80}
+                        paddingAngle={5}
+                        dataKey="value"
+                      >
+                        {expenseData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip formatter={(value: number) => formatCurrency(value)} />
+                      <Legend />
+                    </RePieChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="h-64 border-t border-slate-100 pt-6">
+                   <h3 className="text-sm font-semibold text-slate-500 mb-4 uppercase tracking-wider">Revenue Sources</h3>
+                   <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={revenueData} layout="vertical">
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                      <XAxis type="number" hide />
+                      <YAxis dataKey="name" type="category" width={100} tick={{fontSize: 12}} />
+                      <Tooltip formatter={(value: number) => formatCurrency(value)} cursor={{fill: 'transparent'}} />
+                      <Bar dataKey="value" fill="#10B981" radius={[0, 4, 4, 0]} barSize={30} />
+                    </BarChart>
+                   </ResponsiveContainer>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* --- REVENUE TAB --- */}
+        {activeTab === 'revenue' && (
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
+             <div className="flex justify-between items-center mb-6">
+              <div>
+                <h2 className="text-xl font-bold text-slate-800">Services & Memorials</h2>
+                <p className="text-slate-500 text-sm">Configure your pricing, material costs, and expected monthly volume.</p>
+              </div>
+              <button onClick={addStream} className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-800 transition-colors">
+                <Plus className="w-4 h-4" /> Add Item
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    <th className="py-3 px-2">Service / Item Name</th>
+                    <th className="py-3 px-2">Type</th>
+                    <th className="py-3 px-2">Price to Customer</th>
+                    <th className="py-3 px-2">Material Cost (COGS)</th>
+                    <th className="py-3 px-2">Monthly Volume</th>
+                    <th className="py-3 px-2">Total Monthly Profit</th>
+                    <th className="py-3 px-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {streams.map((stream) => (
+                    <tr key={stream.id} className="hover:bg-slate-50 group">
+                      <td className="py-3 px-2">
+                        <input 
+                          type="text" 
+                          value={stream.name} 
+                          onChange={(e) => updateStream(stream.id, 'name', e.target.value)}
+                          className="w-full bg-transparent border-none focus:ring-0 font-medium text-slate-800 placeholder-slate-400"
+                        />
+                      </td>
+                      <td className="py-3 px-2">
+                        <select 
+                          value={stream.category}
+                          onChange={(e) => updateStream(stream.id, 'category', e.target.value)}
+                          className="bg-slate-100 border-none rounded text-xs py-1 px-2 text-slate-600 focus:ring-2 focus:ring-emerald-500"
+                        >
+                          <option value="cremation">Cremation</option>
+                          <option value="memorial">Memorial/Merch</option>
+                        </select>
+                      </td>
+                      <td className="py-3 px-2">
+                        <div className="relative">
+                          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                          <input 
+                            type="number" 
+                            value={stream.price} 
+                            onChange={(e) => updateStream(stream.id, 'price', parseFloat(e.target.value) || 0)}
+                            className="w-24 pl-6 py-1 rounded border border-slate-200 text-sm focus:border-emerald-500 focus:ring-emerald-500"
+                          />
+                        </div>
+                      </td>
+                      <td className="py-3 px-2">
+                         <div className="relative">
+                          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                          <input 
+                            type="number" 
+                            value={stream.costPerUnit} 
+                            onChange={(e) => updateStream(stream.id, 'costPerUnit', parseFloat(e.target.value) || 0)}
+                            className="w-24 pl-6 py-1 rounded border border-slate-200 text-sm focus:border-emerald-500 focus:ring-emerald-500"
+                          />
+                        </div>
+                      </td>
+                      <td className="py-3 px-2">
+                        <div className="flex items-center gap-3">
+                           <input 
+                              type="range" 
+                              min="0" 
+                              max="200" 
+                              value={stream.monthlyVolume} 
+                              onChange={(e) => updateStream(stream.id, 'monthlyVolume', parseInt(e.target.value))}
+                              className="w-24 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+                            />
+                            <input 
+                              type="number" 
+                              value={stream.monthlyVolume}
+                              onChange={(e) => updateStream(stream.id, 'monthlyVolume', parseInt(e.target.value) || 0)}
+                              className="w-16 py-1 rounded border border-slate-200 text-sm text-center"
+                            />
+                        </div>
+                      </td>
+                      <td className="py-3 px-2 font-medium text-emerald-600">
+                        {formatCurrency((stream.price - stream.costPerUnit) * stream.monthlyVolume)}
+                      </td>
+                      <td className="py-3 px-2 text-right">
+                        <button 
+                          onClick={() => removeStream(stream.id)}
+                          className="text-slate-400 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="bg-emerald-50 p-4 rounded-lg border border-emerald-100">
+                <h4 className="text-emerald-800 font-semibold mb-1">Total Sales Revenue</h4>
+                <p className="text-2xl font-bold text-emerald-600">{formatCurrency(financials.totalRevenue)}</p>
+              </div>
+              <div className="bg-blue-50 p-4 rounded-lg border border-blue-100">
+                 <h4 className="text-blue-800 font-semibold mb-1">Total Materials Cost</h4>
+                <p className="text-2xl font-bold text-blue-600">{formatCurrency(financials.totalCOGS)}</p>
+              </div>
+              <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-100">
+                 <h4 className="text-indigo-800 font-semibold mb-1">Profit Contribution</h4>
+                <p className="text-2xl font-bold text-indigo-600">{formatCurrency(financials.totalRevenue - financials.totalCOGS)}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* --- STAFF TAB --- */}
+        {activeTab === 'staff' && (
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
+             <div className="flex justify-between items-center mb-6">
+              <div>
+                <h2 className="text-xl font-bold text-slate-800">Staffing & Payroll</h2>
+                <p className="text-slate-500 text-sm">Manage employees, wages, and verify estimated payroll taxes.</p>
+              </div>
+              <button onClick={addEmployee} className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-800 transition-colors">
+                <Plus className="w-4 h-4" /> Add Employee
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 space-y-4">
+                {employees.map((emp) => (
+                  <div key={emp.id} className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col md:flex-row items-start md:items-center gap-4 hover:shadow-md transition-shadow">
+                    <div className="bg-slate-100 p-3 rounded-full">
+                      <Users className="w-5 h-5 text-slate-500" />
+                    </div>
+                    
+                    <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+                      <div>
+                        <label className="text-xs text-slate-400 font-semibold uppercase">Name & Role</label>
+                        <div className="flex gap-2 mt-1">
+                          <input 
+                            type="text" 
+                            value={emp.name}
+                            onChange={(e) => updateEmployee(emp.id, 'name', e.target.value)}
+                            className="w-full text-sm border-slate-200 rounded focus:ring-emerald-500 focus:border-emerald-500"
+                            placeholder="Employee Name"
+                          />
+                          <input 
+                            type="text" 
+                            value={emp.role}
+                            onChange={(e) => updateEmployee(emp.id, 'role', e.target.value)}
+                            className="w-full text-sm border-slate-200 rounded focus:ring-emerald-500 focus:border-emerald-500"
+                            placeholder="Job Title"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex gap-4">
+                         <div className="flex-1">
+                          <label className="text-xs text-slate-400 font-semibold uppercase">Pay Type</label>
+                          <select 
+                            value={emp.type}
+                            onChange={(e) => updateEmployee(emp.id, 'type', e.target.value)}
+                            className="w-full mt-1 text-sm border-slate-200 rounded focus:ring-emerald-500 focus:border-emerald-500"
+                          >
+                            <option value="hourly">Hourly</option>
+                            <option value="salary">Salary (Yearly)</option>
+                          </select>
+                        </div>
+                        <div className="flex-1">
+                          <label className="text-xs text-slate-400 font-semibold uppercase">
+                            {emp.type === 'hourly' ? 'Rate / Hr' : 'Annual Salary'}
+                          </label>
+                          <div className="relative mt-1">
+                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs">$</span>
+                            <input 
+                              type="number" 
+                              value={emp.rate}
+                              onChange={(e) => updateEmployee(emp.id, 'rate', parseFloat(e.target.value) || 0)}
+                              className="w-full pl-5 text-sm border-slate-200 rounded focus:ring-emerald-500 focus:border-emerald-500"
+                            />
+                          </div>
+                        </div>
+                         {emp.type === 'hourly' && (
+                          <div className="flex-1">
+                            <label className="text-xs text-slate-400 font-semibold uppercase">Hrs/Week</label>
+                             <input 
+                              type="number" 
+                              value={emp.hoursPerWeek}
+                              onChange={(e) => updateEmployee(emp.id, 'hoursPerWeek', parseFloat(e.target.value) || 0)}
+                              className="w-full mt-1 text-sm border-slate-200 rounded focus:ring-emerald-500 focus:border-emerald-500"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <button 
+                      onClick={() => removeEmployee(emp.id)}
+                      className="text-slate-400 hover:text-red-500 p-2"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Summary Box */}
+              <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 h-fit">
+                <h3 className="text-lg font-bold text-slate-800 mb-4">Payroll Summary</h3>
+                
+                <div className="space-y-4">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">Gross Wages (Mo)</span>
+                    <span className="font-medium">{formatCurrency(financials.basePayroll)}</span>
+                  </div>
+                  
+                  <div className="flex justify-between text-sm">
+                     <span className="text-slate-500 flex items-center gap-1">
+                       Employer Taxes 
+                       <span className="text-xs bg-slate-200 px-1 rounded text-slate-500">~{constants.payrollTaxRate}%</span>
+                     </span>
+                    <span className="font-medium">{formatCurrency(financials.payrollTaxes)}</span>
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-3 flex justify-between text-lg font-bold text-slate-800">
+                    <span>Total Cost</span>
+                    <span>{formatCurrency(financials.totalLabor)}</span>
+                  </div>
+                </div>
+
+                <div className="mt-8 pt-6 border-t border-slate-200">
+                  <h4 className="text-xs font-semibold text-slate-400 uppercase mb-2">Configuration</h4>
+                  <div className="flex flex-col gap-3">
+                    <label className="flex flex-col gap-1 text-sm">
+                      <span className="text-slate-600">Employer Tax Burden %</span>
+                      <input 
+                        type="number" 
+                        value={constants.payrollTaxRate}
+                        onChange={(e) => setConstants({...constants, payrollTaxRate: parseFloat(e.target.value) || 0})}
+                        className="border-slate-300 rounded focus:ring-emerald-500 focus:border-emerald-500"
+                      />
+                      <span className="text-xs text-slate-400">Includes FICA, FUTA, SUTA, Workers Comp</span>
+                    </label>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* --- OVERHEAD TAB --- */}
+        {activeTab === 'overhead' && (
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
+            <div className="flex flex-col md:flex-row gap-8">
+              
+              <div className="flex-1">
+                 <div className="mb-6">
+                  <h2 className="text-xl font-bold text-slate-800">Fixed Overhead Costs</h2>
+                  <p className="text-slate-500 text-sm">Recurring monthly expenses regardless of sales volume.</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {Object.entries(overhead).map(([key, value]) => (
+                    <div key={key} className="bg-slate-50 p-4 rounded-lg border border-slate-100 flex items-center justify-between">
+                      <label className="capitalize text-slate-600 font-medium">{key}</label>
+                      <div className="relative w-32">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                        <input 
+                          type="number" 
+                          value={value}
+                          onChange={(e) => setOverhead({...overhead, [key]: parseFloat(e.target.value) || 0})}
+                          className="w-full pl-7 py-1 text-right border-slate-300 rounded focus:ring-emerald-500 focus:border-emerald-500 font-semibold text-slate-800"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="w-full md:w-80 bg-slate-900 text-slate-100 p-6 rounded-xl flex flex-col justify-center">
+                 <Building2 className="w-10 h-10 text-emerald-400 mb-4" />
+                 <h3 className="text-2xl font-bold text-white mb-2">{formatCurrency(financials.totalFixedOverhead)}</h3>
+                 <p className="text-slate-400 text-sm mb-6">Total Monthly Fixed Overhead</p>
+                 
+                 <div className="border-t border-slate-700 pt-6">
+                    <label className="block text-sm text-slate-400 mb-2">Estimated Income Tax Rate</label>
+                    <div className="flex items-center gap-2">
+                       <input 
+                          type="number" 
+                          value={constants.incomeTaxRate}
+                          onChange={(e) => setConstants({...constants, incomeTaxRate: parseFloat(e.target.value) || 0})}
+                          className="bg-slate-800 border-slate-700 text-white w-20 rounded focus:ring-emerald-500 focus:border-emerald-500"
+                        />
+                        <span className="text-slate-400">%</span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-2">Applied to Operating Profit (Revenue - All Expenses)</p>
+                 </div>
+              </div>
+
+            </div>
+          </div>
+        )}
+
+      </main>
+    </div>
+  );
+};
+
+export default App;
